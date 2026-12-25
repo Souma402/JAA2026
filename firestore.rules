@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.uid == "fKsh2ouszccjQ1pAv9gdFdBVZsv1"; }
+
+    match /profiles/{uid} {
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(["username", "status", "voted", "createdAt"])
+        && request.resource.data.username is string
+        && request.resource.data.username.matches("^[a-z0-9_-]{3,20}$")
+        && request.resource.data.status == "pending"
+        && request.resource.data.voted == false
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"])
+        && request.resource.data.status in ["approved", "rejected"];
+      allow delete: if false;
+    }
+
+    // 投票データのルールは、匿名性と一人一票をサーバー側で保証する方式を決めてから追加する。
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
